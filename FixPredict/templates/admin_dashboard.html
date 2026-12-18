@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+{% block title %}Admin Dashboard{% endblock %}
+{% block page_heading %}Operations Command Center · Smart Priority Queue{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 fw-bold mb-0">Community Maintenance Early-Warning Queue</h2>
+    <small class="text-muted">Active threshold: <strong>{{ (threshold * 100)|round(1) }}%</strong> · Sorted by Emergency Flag → Admin Override → Composite Priority Score</small>
+  </div>
+  <div class="d-flex gap-2">
+    <form method="post" action="{{ url_for('admin.rescore_now') }}" data-loading-form>
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+      <button type="submit" class="btn btn-sm btn-fp-cyan">
+        <i class="bi bi-arrow-repeat me-1"></i> Re-Score Open Complaints
+      </button>
+    </form>
+    <a href="{{ url_for('admin.export_csv') }}" class="btn btn-sm btn-outline-secondary">
+      <i class="bi bi-download me-1"></i> Export CSV
+    </a>
+  </div>
+</div>
+
+<!-- Threshold-Crossing / Emergency Alert Banner -->
+{% if alerts %}
+  <div class="alert alert-danger d-flex flex-wrap justify-content-between align-items-center gap-2 shadow-sm">
+    <div>
+      <i class="bi bi-exclamation-triangle-fill me-1"></i>
+      <strong>Active Alerts ({{ alerts|length }}):</strong> {{ alerts[0].message }}
+    </div>
+    <button id="markNotificationsReadBtn" type="button" class="btn btn-sm btn-outline-danger">Dismiss Alerts</button>
+  </div>
+{% endif %}
+
+<!-- 7 Dashboard KPI Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-4 col-xl">
+    <div class="fp-kpi">
+      <div class="fp-kpi-label">Total Complaints</div>
+      <div class="fp-kpi-value">{{ kpis.total }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="fp-kpi">
+      <div class="fp-kpi-label">Pending Active</div>
+      <div class="fp-kpi-value text-primary">{{ kpis.pending }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="fp-kpi">
+      <div class="fp-kpi-label">Resolved</div>
+      <div class="fp-kpi-value text-success">{{ kpis.resolved }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="fp-kpi border-danger border-opacity-50">
+      <div class="fp-kpi-label">Critical-Risk Active</div>
+      <div class="fp-kpi-value text-danger">{{ kpis.critical_risk }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="fp-kpi">
+      <div class="fp-kpi-label">Avg Resolution</div>
+      <div class="fp-kpi-value">{{ kpis.avg_resolution_hours }}h</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="fp-kpi">
+      <div class="fp-kpi-label">Critical Risk %</div>
+      <div class="fp-kpi-value text-danger">{{ kpis.critical_risk_pct }}%</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-4 col-xl">
+    <div class="fp-kpi">
+      <div class="fp-kpi-label">SLA Breaches</div>
+      <div class="fp-kpi-value text-warning">{{ kpis.sla_breaches }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Smart Priority Queue Table -->
+<div class="fp-card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h3 class="h6 fw-bold mb-0">Smart Priority Queue (Top {{ queue|length }} Active)</h3>
+    <a href="{{ url_for('admin.complaints') }}" class="small text-decoration-none">View All Complaints &rarr;</a>
+  </div>
+  {% if queue %}
+    <div class="table-responsive">
+      <table class="table table-hover fp-table align-middle mb-0" style="font-size: 0.84rem;">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Resident</th>
+            <th>Block / Flat</th>
+            <th>Category</th>
+            <th>Reported</th>
+            <th>Pending</th>
+            <th>SLA Countdown</th>
+            <th>Predicted Risk</th>
+            <th>Safety Flag</th>
+            <th>Priority</th>
+            <th>Technician</th>
+            <th>Status</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in queue %}
+          <tr class="{% if c.safety.is_emergency %}table-danger{% endif %}">
+            <td class="fw-bold">#{{ c.complaint_id }}</td>
+            <td>{{ c.resident_name }}</td>
+            <td>
+              {{ c.block }} / {{ c.flat_number }}
+              {% if c.recurrence.is_flat_recurrence %}
+                <span class="badge text-bg-warning d-block mt-1" style="font-size: 0.68rem;">Flat Repeat</span>
+              {% elif c.recurrence.is_block_hotspot %}
+                <span class="badge text-bg-info d-block mt-1" style="font-size: 0.68rem;">Block Hotspot</span>
+              {% endif %}
+            </td>
+            <td>{{ c.category }}</td>
+            <td class="small">{{ c.reported_date[:16] }}</td>
+            <td>{{ c.pending_hours }}h</td>
+            <td>
+              {% if c.sla_remaining < 0 %}
+                <span class="badge text-bg-danger">-{{ c.sla_remaining|abs }}h breached</span>
+              {% elif c.sla_remaining <= 3 %}
+                <span class="badge text-bg-warning">{{ c.sla_remaining }}h left</span>
+              {% else %}
+                <span class="badge text-bg-success">{{ c.sla_remaining }}h left</span>
+              {% endif %}
+            </td>
+            <td>
+              <span class="badge {% if c.predicted_class == 1 %}badge-critical{% else %}badge-normal{% endif %}">
+                {{ c.risk_percent }}% ({% if c.predicted_class == 1 %}Critical{% else %}Normal{% endif %})
+              </span>
+            </td>
+            <td>
+              {% if c.safety.is_emergency %}
+                <span class="badge badge-emergency">EMERGENCY</span>
+              {% else %}
+                <span class="text-muted small">Standard</span>
+              {% endif %}
+            </td>
+            <td>
+              {% set pclass = 'badge-priority-p1' if 'P1' in c.priority_level else ('badge-priority-p2' if 'P2' in c.priority_level else ('badge-priority-p3' if 'P3' in c.priority_level else 'badge-priority-p4')) %}
+              <span class="badge {{ pclass }}">{{ c.priority_level }}</span>
+              {% if c.priority_overridden %}
+                <span class="badge text-bg-dark d-block mt-1" style="font-size: 0.65rem;">Manual Override</span>
+              {% endif %}
+            </td>
+            <td class="small">{{ c.technician_name or 'Unassigned' }}</td>
+            <td><span class="badge text-bg-secondary">{{ c.complaint_status }}</span></td>
+            <td>
+              <a href="{{ url_for('admin.complaint_detail', complaint_id=c.complaint_id) }}" class="btn btn-sm btn-fp-primary">Analyze</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="text-center py-4 text-muted">No active complaints in queue.</div>
+  {% endif %}
+</div>
+{% endblock %}

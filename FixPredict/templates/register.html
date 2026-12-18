@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Resident Registration{% endblock %}
+{% block auth_content %}
+<div class="row justify-content-center">
+  <div class="col-md-7 col-lg-6">
+    <div class="fp-card p-4 p-lg-5">
+      <div class="d-flex align-items-center gap-2 mb-3">
+        <span class="fp-brand-mark">FP</span>
+        <div>
+          <h2 class="h5 fw-bold mb-0">Resident Registration</h2>
+          <small class="text-muted">Register to submit and track apartment maintenance requests</small>
+        </div>
+      </div>
+      <form method="post" action="{{ url_for('auth.register') }}" data-loading-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="mb-3">
+          <label for="name" class="form-label small fw-semibold">Full Name</label>
+          <input type="text" class="form-control" id="name" name="name" required minlength="2" maxlength="80" value="{{ form_data.get('name', '') }}" />
+        </div>
+        <div class="mb-3">
+          <label for="email" class="form-label small fw-semibold">Email Address</label>
+          <input type="email" class="form-control" id="email" name="email" required maxlength="120" value="{{ form_data.get('email', '') }}" />
+        </div>
+        <div class="row g-2 mb-3">
+          <div class="col-sm-6">
+            <label for="block" class="form-label small fw-semibold">Block</label>
+            <select class="form-select" id="block" name="block" required>
+              {% for b in blocks %}
+                <option value="{{ b }}" {% if form_data.get('block') == b %}selected{% endif %}>{{ b }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-6">
+            <label for="flat_number" class="form-label small fw-semibold">Flat Number</label>
+            <input type="text" class="form-control" id="flat_number" name="flat_number" required maxlength="12" placeholder="e.g. 204" value="{{ form_data.get('flat_number', '') }}" />
+          </div>
+        </div>
+        <div class="row g-2 mb-4">
+          <div class="col-sm-6">
+            <label for="password" class="form-label small fw-semibold">Password (min 8 chars)</label>
+            <input type="password" class="form-control" id="password" name="password" required minlength="8" />
+          </div>
+          <div class="col-sm-6">
+            <label for="confirm_password" class="form-label small fw-semibold">Confirm Password</label>
+            <input type="password" class="form-control" id="confirm_password" name="confirm_password" required minlength="8" />
+          </div>
+        </div>
+        <button type="submit" class="btn btn-fp-primary w-100 py-2">Create Account</button>
+      </form>
+      <div class="text-center small mt-3">
+        Already registered? <a href="{{ url_for('auth.login') }}" class="fw-semibold text-decoration-none">Sign In</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

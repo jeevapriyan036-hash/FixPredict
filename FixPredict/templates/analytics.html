@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+{% block title %}Analytics &amp; Hotspot Heatmap{% endblock %}
+{% block page_heading %}Community Analytics &amp; Block-Category Hotspots{% endblock %}
+{% block content %}
+<div class="row g-4 mb-4">
+  <div class="col-md-4">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-2">Normal vs Critical Risk</h3>
+      <div style="height: 230px;"><canvas id="chartNormalVsCritical"></canvas></div>
+    </div>
+  </div>
+  <div class="col-md-8">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-2">Monthly Complaint &amp; Critical Trends</h3>
+      <div style="height: 230px;"><canvas id="chartMonthlyTrends"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-md-6">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-2">Category Distribution</h3>
+      <div style="height: 240px;"><canvas id="chartByCategory"></canvas></div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-2">Block-wise Complaints</h3>
+      <div style="height: 240px;"><canvas id="chartByBlock"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4 mb-4">
+  <div class="col-md-6">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-2">Predicted Risk Probability Distribution</h3>
+      <div style="height: 240px;"><canvas id="chartRiskHistogram"></canvas></div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-2">Avg Resolution Time by Category (Hours)</h3>
+      <div style="height: 240px;"><canvas id="chartResolutionByCat"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Hotspot Heatmap -->
+<div class="fp-card p-4 mb-4">
+  <h3 class="h6 fw-bold mb-1">Block &times; Category Hotspot Heatmap</h3>
+  <p class="small text-muted mb-3">Cell value shows total complaints and average predicted risk % (darker red = higher average risk).</p>
+  <div id="hotspotHeatmap">
+    <div class="text-muted small">Loading heatmap matrix...</div>
+  </div>
+</div>
+
+<!-- Technician Workload Balancer -->
+<div class="fp-card p-4">
+  <h3 class="h6 fw-bold mb-3">Technician Workload Balancer</h3>
+  <div class="table-responsive">
+    <table class="table table-hover fp-table mb-0">
+      <thead>
+        <tr>
+          <th>Technician</th>
+          <th>Specialization</th>
+          <th>Phone</th>
+          <th>Status</th>
+          <th>Active Open Tasks</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for t in technicians %}
+        <tr>
+          <td class="fw-semibold">{{ t.technician_name }}</td>
+          <td>{{ t.specialization }}</td>
+          <td class="small">{{ t.phone }}</td>
+          <td>
+            {% if t.availability %}
+              <span class="badge badge-normal">Available</span>
+            {% else %}
+              <span class="badge badge-critical">Unavailable</span>
+            {% endif %}
+          </td>
+          <td>
+            <span class="badge text-bg-primary">{{ t.open_tasks }}</span>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    window.FixPredictCharts.initAnalyticsDashboard();
+  });
+</script>
+{% endblock %}

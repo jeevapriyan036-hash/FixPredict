@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Submit Complaint{% endblock %}
+{% block page_heading %}Submit Maintenance Complaint{% endblock %}
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="fp-card p-4">
+      <h2 class="h5 fw-bold mb-1">Report a Maintenance Issue</h2>
+      <p class="text-muted small mb-4">
+        Our ML system automatically evaluates historical block trends, SLA urgency, technician availability, and your description to prioritize timely action.
+      </p>
+
+      <form method="post" action="{{ url_for('resident.submit_complaint') }}" data-loading-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="row g-3 mb-3">
+          <div class="col-md-6">
+            <label for="block" class="form-label small fw-semibold">Block</label>
+            <select class="form-select" id="block" name="block" required>
+              {% for b in blocks %}
+                <option value="{{ b }}" {% if form_data.get('block') == b %}selected{% endif %}>{{ b }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label for="flat_number" class="form-label small fw-semibold">Flat Number</label>
+            <input type="text" class="form-control" id="flat_number" name="flat_number" required maxlength="12" value="{{ form_data.get('flat_number', '') }}" />
+          </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+          <div class="col-md-4">
+            <label for="category" class="form-label small fw-semibold">Category</label>
+            <select class="form-select" id="category" name="category" required>
+              {% for c in categories %}
+                <option value="{{ c }}" {% if form_data.get('category') == c %}selected{% endif %}>{{ c }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label for="reported_severity" class="form-label small fw-semibold">Reported Severity</label>
+            <select class="form-select" id="reported_severity" name="reported_severity" required>
+              {% for s in severities %}
+                <option value="{{ s }}" {% if form_data.get('reported_severity') == s %}selected{% endif %}>{{ s }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label for="residents_affected" class="form-label small fw-semibold">Est. Residents Affected</label>
+            <input type="number" class="form-control" id="residents_affected" name="residents_affected" min="1" max="500" required value="{{ form_data.get('residents_affected', 1) }}" />
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label for="description" class="form-label small fw-semibold">Detailed Description</label>
+          <textarea class="form-control" id="description" name="description" rows="4" required minlength="10" maxlength="2000" placeholder="Describe exact location, symptoms, and any safety hazards (e.g. sparking, water leakage, lift stuck)...">{{ form_data.get('description', '') }}</textarea>
+          <div class="form-text">Minimum 10 characters. Emergency keywords trigger immediate human safety escalation.</div>
+        </div>
+
+        <div class="d-flex justify-content-end gap-2">
+          <a href="{{ url_for('resident.dashboard') }}" class="btn btn-outline-secondary">Cancel</a>
+          <button type="submit" class="btn btn-fp-primary px-4">Submit &amp; Analyze Risk</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

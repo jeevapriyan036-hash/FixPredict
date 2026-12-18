@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Complaint #{{ complaint.complaint_id }}{% endblock %}
+{% block page_heading %}Complaint #{{ complaint.complaint_id }} Details{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 fw-bold mb-0">{{ complaint.category }} · {{ complaint.block }} / {{ complaint.flat_number }}</h2>
+    <small class="text-muted">Reported on {{ complaint.reported_date }} · Pending {{ complaint.pending_hours }}h (SLA {{ complaint.sla_hours }}h)</small>
+  </div>
+  <span class="badge fs-6 {% if complaint.complaint_status in ('Resolved','Closed') %}text-bg-success{% else %}text-bg-primary{% endif %}">
+    {{ complaint.complaint_status }}
+  </span>
+</div>
+
+<div class="alert alert-light border small mb-4">
+  <i class="bi bi-info-circle me-1 text-primary"></i>
+  <strong>Disclaimer:</strong> A prediction is not a guarantee that an incident will or will not occur. If you face an immediate life/safety threat, contact emergency services immediately.
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-7">
+    <div class="fp-card p-4 mb-4">
+      <h3 class="h6 fw-bold mb-3">Issue Summary</h3>
+      <p class="mb-3">{{ complaint.description }}</p>
+      <div class="row g-2 small text-muted">
+        <div class="col-sm-4"><strong>Reported Severity:</strong> {{ complaint.reported_severity }}</div>
+        <div class="col-sm-4"><strong>Verified Severity:</strong> {{ complaint.verified_severity or 'Pending review' }}</div>
+        <div class="col-sm-4"><strong>Residents Affected:</strong> {{ complaint.residents_affected }}</div>
+        <div class="col-sm-6 mt-2"><strong>Priority Level:</strong> {{ complaint.priority_level }}</div>
+        <div class="col-sm-6 mt-2"><strong>Assigned Technician:</strong> {{ complaint.technician_name or 'Pending assignment' }}</div>
+      </div>
+    </div>
+
+    <!-- Status Timeline -->
+    <div class="fp-card p-4 mb-4">
+      <h3 class="h6 fw-bold mb-3">Status Timeline</h3>
+      <div class="fp-timeline">
+        {% for t in timeline %}
+          <div class="fp-timeline-item">
+            <div class="fw-semibold small">{{ t.status }} <span class="text-muted fw-normal">· {{ t.changed_at }}</span></div>
+            <div class="small text-muted">{{ t.note }} (by {{ t.actor_name }})</div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <!-- Follow-up Comments -->
+    <div class="fp-card p-4">
+      <h3 class="h6 fw-bold mb-3">Follow-Up Comments</h3>
+      {% if comments %}
+        <div class="mb-3">
+          {% for cm in comments %}
+            <div class="p-2 rounded border mb-2 small">
+              <div class="fw-semibold">{{ cm.author_name }} <span class="badge text-bg-light">{{ cm.author_role }}</span> <span class="text-muted fw-normal">{{ cm.created_at }}</span></div>
+              <div class="mt-1">{{ cm.comment_text }}</div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="text-muted small">No follow-up comments yet.</p>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('resident.add_comment', complaint_id=complaint.complaint_id) }}" data-loading-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="input-group">
+          <input type="text" class="form-control" name="comment_text" required minlength="2" maxlength="1000" placeholder="Add a follow-up update for the maintenance team..." />
+          <button class="btn btn-fp-primary" type="submit">Post Comment</button>
+        </div>
+      </form>
+
+      {% if complaint.complaint_status in ('Resolved', 'Closed') %}
+        <hr class="my-4" />
+        <h4 class="h6 fw-bold text-warning-emphasis">Issue Still Happening?</h4>
+        <form method="post" action="{{ url_for('resident.reopen_complaint', complaint_id=complaint.complaint_id) }}" data-loading-form>
+          <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+          <div class="input-group">
+            <input type="text" class="form-control" name="reopen_reason" required placeholder="Reason for reopening complaint..." />
+            <button class="btn btn-outline-danger" type="submit">Reopen Complaint</button>
+          </div>
+        </form>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Right Column: Risk & Explainability -->
+  <div class="col-lg-5">
+    <div class="fp-card p-4 mb-4">
+      <h3 class="h6 fw-bold mb-3">Escalation Risk Assessment</h3>
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <span class="badge fs-6 {% if complaint.risk_band in ('High', 'Urgent') %}badge-critical{% elif complaint.risk_band == 'Moderate' %}badge-moderate{% else %}badge-normal{% endif %}">
+          Risk Level: {{ complaint.risk_band }} ({{ complaint.risk_percent }}%)
+        </span>
+      </div>
+      <div class="small mb-2">
+        <strong>Model risk:</strong> {{ complaint.risk_percent }}% &nbsp;|&nbsp;
+        <strong>Safety rule:</strong>
+        {% if complaint.safety.is_emergency %}
+          <span class="badge badge-emergency">{{ complaint.safety.safety_label }}</span>
+        {% else %}
+          <span class="badge text-bg-secondary">{{ complaint.safety.safety_label }}</span>
+        {% endif %}
+      </div>
+      {% if complaint.safety.matched_rules %}
+        <div class="alert alert-danger small py-2 mb-3">
+          <strong>Safety Rules Triggered:</strong>
+          <ul class="mb-0 ps-3">
+            {% for r in complaint.safety.matched_rules %}<li>{{ r }}</li>{% endfor %}
+          </ul>
+        </div>
+      {% endif %}
+
+      <div style="height: 240px;">
+        <canvas id="residentExplainChart"></canvas>
+      </div>
+    </div>
+
+    <div class="fp-card p-4">
+      <h3 class="h6 fw-bold mb-2">Risk Score History</h3>
+      <div style="height: 200px;">
+        <canvas id="residentRiskHistoryChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const exp = {{ explanation|tojson }};
+    if (exp && (exp.top_positive || exp.top_negative)) {
+      window.FixPredictCharts.renderExplanationChart("residentExplainChart", exp.top_positive, exp.top_negative);
+    }
+    fetch("/api/complaints/{{ complaint.complaint_id }}/risk_history")
+      .then((r) => r.json())
+      .then((d) => window.FixPredictCharts.renderRiskHistory("residentRiskHistoryChart", d.history));
+  });
+</script>
+{% endblock %}

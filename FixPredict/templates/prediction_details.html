@@ -1,0 +1,367 @@
+{% extends "base.html" %}
+{% block title %}Prediction Analysis #{{ complaint.complaint_id }}{% endblock %}
+{% block page_heading %}Complaint #{{ complaint.complaint_id }} · Risk Analysis &amp; Action Workbench{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+  <div>
+    <h2 class="h5 fw-bold mb-0">{{ complaint.category }} · {{ complaint.block }} / {{ complaint.flat_number }}</h2>
+    <small class="text-muted">Resident: {{ complaint.resident_name }} · Reported {{ complaint.reported_date }} · Pending {{ pending_hours }}h (SLA {{ sla_hours }}h)</small>
+  </div>
+  <div class="d-flex gap-2 align-items-center">
+    {% if recurrence.is_flat_recurrence %}
+      <span class="badge text-bg-warning">Flat Recurrence (60d: {{ recurrence.flat_repeat_count_60d }})</span>
+    {% endif %}
+    {% if recurrence.is_block_hotspot %}
+      <span class="badge text-bg-info">Block Hotspot (90d: {{ recurrence.block_repeat_count_90d }})</span>
+    {% endif %}
+    <span class="badge fs-6 text-bg-secondary">{{ complaint.complaint_status }}</span>
+  </div>
+</div>
+
+<div class="alert alert-light border small mb-4">
+  <i class="bi bi-shield-exclamation me-1 text-primary"></i>
+  <strong>Decision-Support Notice:</strong> A prediction is not a guarantee that an incident will or will not occur. Safety rules override model probabilities whenever critical indicators appear.
+</div>
+
+<div class="row g-4 mb-4">
+  <!-- Risk Probability Analyzer -->
+  <div class="col-lg-4">
+    <div class="fp-card p-4 h-100">
+      <h3 class="h6 fw-bold mb-2">Risk Probability Analyzer</h3>
+      <div class="position-relative mx-auto" style="height: 170px; max-width: 240px;">
+        <canvas id="riskGaugeChart"></canvas>
+        <div class="position-absolute start-50 translate-middle-x text-center" style="bottom: 16px;">
+          <div class="fs-3 fw-bold">{{ risk_percent }}%</div>
+          <div class="small fw-semibold {% if predicted_class == 1 %}text-danger{% else %}text-success{% endif %}">
+            {% if predicted_class == 1 %}Class 1: Critical Risk{% else %}Class 0: Normal{% endif %}
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-3 p-3 rounded border small">
+        <div><strong>Model risk:</strong> {{ risk_percent }}% (threshold {{ (threshold * 100)|round(1) }}%, {{ model_version }})</div>
+        <div class="mt-1">
+          <strong>Safety rule:</strong>
+          {% if safety.is_emergency %}
+            <span class="badge badge-emergency">{{ safety.safety_label }}</span>
+          {% else %}
+            <span class="badge text-bg-secondary">{{ safety.safety_label }}</span>
+          {% endif %}
+        </div>
+        {% if safety.matched_rules %}
+          <ul class="mt-2 mb-0 ps-3 text-danger">
+            {% for r in safety.matched_rules %}<li>{{ r }}</li>{% endfor %}
+          </ul>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- Per-Complaint Linear Explanation -->
+  <div class="col-lg-8">
+    <div class="fp-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h3 class="h6 fw-bold mb-0">Per-Complaint Feature Attribution (Top 5 Up / Down)</h3>
+        <span class="small text-muted">Intercept: {{ explanation.get('intercept', 0) }} | Logit: {{ explanation.get('total_logit', 0) }}</span>
+      </div>
+      <div style="height: 260px;">
+        <canvas id="explainBarChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- What-If Simulator + Escalation Forecast Curve -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="fp-card p-4 h-100">
+      <h3 class="h6 fw-bold mb-1">Live What-If Simulator</h3>
+      <p class="text-muted small mb-3">Adjust operational inputs to score live via the LogisticRegression pipeline.</p>
+
+      <div class="mb-3">
+        <label class="form-label small fw-semibold d-flex justify-content-between">
+          <span>Simulated Pending Hours</span>
+          <span id="simHoursVal">{{ pending_hours }}h</span>
+        </label>
+        <input id="simPendingHours" type="range" class="form-range" min="1" max="120" step="1" value="{{ pending_hours|round|int }}" />
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">Technician Availability</label>
+        <select id="simTechAvail" class="form-select form-select-sm">
+          <option value="1" {% if features.maintenance_available == 1 %}selected{% endif %}>Available (1)</option>
+          <option value="0" {% if features.maintenance_available == 0 %}selected{% endif %}>Unavailable (0)</option>
+        </select>
+      </div>
+      <div class="mb-3">
+        <label class="form-label small fw-semibold">Severity Level</label>
+        <select id="simSeverity" class="form-select form-select-sm">
+          {% for s in severities %}
+            <option value="{{ s }}" {% if features.severity == s %}selected{% endif %}>{{ s }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button id="runWhatIfBtn" type="button" class="btn btn-fp-cyan btn-sm w-100 mb-3">
+        Recalculate Risk Live
+      </button>
+      <div id="whatIfResult" class="p-3 rounded border small bg-body-tertiary">
+        Adjust controls and click <strong>Recalculate Risk Live</strong> to inspect counterfactual probability.
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="fp-card p-4 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <div>
+          <h3 class="h6 fw-bold mb-0">Escalation Forecast Curve (0–72h)</h3>
+          <small id="forecastCrossingNote" class="text-muted">Computing projection...</small>
+        </div>
+      </div>
+      <div style="height: 260px;">
+        <canvas id="forecastCurveChart"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Admin Actions & Risk History -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="fp-card p-4 mb-4">
+      <h3 class="h6 fw-bold mb-3">Complaint Description &amp; Context</h3>
+      <p>{{ complaint.description }}</p>
+      <div class="row g-2 small text-muted">
+        <div class="col-sm-6"><strong>Reported Severity:</strong> {{ complaint.reported_severity }}</div>
+        <div class="col-sm-6"><strong>Verified Severity:</strong> {{ complaint.verified_severity or 'Unverified' }}</div>
+        <div class="col-sm-6"><strong>Residents Affected:</strong> {{ complaint.residents_affected }}</div>
+        <div class="col-sm-6"><strong>Previous Similar (90d):</strong> {{ features.previous_similar_count }}</div>
+        <div class="col-sm-6"><strong>Open in Block:</strong> {{ features.open_complaints_in_block }}</div>
+        <div class="col-sm-6"><strong>Avg Category Resolution:</strong> {{ features.avg_past_resolution_hours }}h</div>
+      </div>
+    </div>
+
+    <div class="fp-card p-4">
+      <h3 class="h6 fw-bold mb-2">Stored Risk History Over Time</h3>
+      <div style="height: 210px;">
+        <canvas id="adminRiskHistoryChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="fp-card p-4">
+      <h3 class="h6 fw-bold mb-3">Admin Actions</h3>
+
+      <!-- 1. Verify Severity -->
+      <form method="post" action="{{ url_for('admin.verify_severity', complaint_id=complaint.complaint_id) }}" class="mb-3 pb-3 border-bottom">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <label class="form-label small fw-semibold">Verify Severity (updates model feature &amp; re-scores)</label>
+        <div class="input-group input-group-sm">
+          <select name="verified_severity" class="form-select">
+            {% for s in severities %}
+              <option value="{{ s }}" {% if (complaint.verified_severity or complaint.reported_severity) == s %}selected{% endif %}>{{ s }}</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-fp-primary">Verify &amp; Re-score</button>
+        </div>
+      </form>
+
+      <!-- 2. Technician Workload Balancer & Assign -->
+      <form method="post" action="{{ url_for('admin.assign_technician', complaint_id=complaint.complaint_id) }}" class="mb-3 pb-3 border-bottom">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <label class="form-label small fw-semibold">
+          Assign Technician
+          {% if suggested_tech %}
+            <span class="badge text-bg-info ms-1">Suggested: {{ suggested_tech.technician_name }} ({{ suggested_tech.open_tasks }} open)</span>
+          {% endif %}
+        </label>
+        <div class="input-group input-group-sm">
+          <select name="technician_id" class="form-select">
+            {% for t in technicians %}
+              <option value="{{ t.technician_id }}" {% if suggested_tech and suggested_tech.technician_id == t.technician_id %}selected{% endif %}>
+                {{ t.technician_name }} ({{ t.specialization }} · {{ t.open_tasks }} open · {{ 'Avail' if t.availability else 'Busy' }})
+              </option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-fp-primary">Assign</button>
+        </div>
+      </form>
+
+      <!-- 3. Update Status -->
+      <form method="post" action="{{ url_for('admin.update_status', complaint_id=complaint.complaint_id) }}" class="mb-3 pb-3 border-bottom">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <label class="form-label small fw-semibold">Update Lifecycle Status</label>
+        <div class="row g-2">
+          <div class="col-sm-5">
+            <select name="complaint_status" class="form-select form-select-sm">
+              {% for st in statuses %}
+                <option value="{{ st }}" {% if complaint.complaint_status == st %}selected{% endif %}>{{ st }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-7">
+            <input type="text" name="status_note" class="form-control form-control-sm" placeholder="Status update note..." />
+          </div>
+          <div class="col-sm-7">
+            <select name="actual_outcome" class="form-select form-select-sm">
+              <option value="">(Optional when closing) Actual Outcome</option>
+              <option value="0">0 - Normal (No Escalation/Breach)</option>
+              <option value="1">1 - Critical Escalation / Breach / Reopen</option>
+            </select>
+          </div>
+          <div class="col-sm-5">
+            <button type="submit" class="btn btn-sm btn-fp-primary w-100">Update Status</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- 4. Manual Priority Override -->
+      <form method="post" action="{{ url_for('admin.override_priority', complaint_id=complaint.complaint_id) }}" class="mb-3 pb-3 border-bottom">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <label class="form-label small fw-semibold">Manual Priority Override (Current: {{ complaint.priority_level }})</label>
+        <div class="row g-2">
+          <div class="col-sm-4">
+            <select name="priority_level" class="form-select form-select-sm">
+              {% for p in priorities %}
+                <option value="{{ p }}" {% if complaint.priority_level == p %}selected{% endif %}>{{ p }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="col-sm-5">
+            <input type="text" name="override_reason" class="form-control form-control-sm" required minlength="3" placeholder="Mandatory override reason..." />
+          </div>
+          <div class="col-sm-3">
+            <button type="submit" class="btn btn-sm btn-outline-danger w-100">Override</button>
+          </div>
+        </div>
+      </form>
+
+      <!-- 5. Outcome Review -->
+      <form method="post" action="{{ url_for('admin.record_review', complaint_id=complaint.complaint_id) }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <label class="form-label small fw-semibold">Prediction vs Actual Outcome Review</label>
+        <div class="row g-2">
+          <div class="col-sm-5">
+            <select name="actual_outcome" class="form-select form-select-sm" required>
+              <option value="0" {% if review and review.actual_outcome == 0 %}selected{% endif %}>0 - Normal Outcome</option>
+              <option value="1" {% if review and review.actual_outcome == 1 %}selected{% endif %}>1 - Escalated / Breached</option>
+            </select>
+          </div>
+          <div class="col-sm-4">
+            <input type="text" name="review_note" class="form-control form-control-sm" placeholder="Outcome notes..." />
+          </div>
+          <div class="col-sm-3">
+            <button type="submit" class="btn btn-sm btn-outline-success w-100">Save Review</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Timeline & Override History -->
+<div class="row g-4">
+  <div class="col-lg-6">
+    <div class="fp-card p-4">
+      <h3 class="h6 fw-bold mb-3">Status &amp; Comment Timeline</h3>
+      <div class="fp-timeline">
+        {% for t in timeline %}
+          <div class="fp-timeline-item small">
+            <div class="fw-semibold">{{ t.status }} <span class="text-muted fw-normal">· {{ t.changed_at }}</span></div>
+            <div class="text-muted">{{ t.note }} ({{ t.actor_name }})</div>
+          </div>
+        {% endfor %}
+      </div>
+      {% if comments %}
+        <hr />
+        <div class="small fw-semibold mb-2">Resident Follow-Up Comments:</div>
+        {% for cm in comments %}
+          <div class="p-2 border rounded small mb-2">
+            <strong>{{ cm.author_name }}</strong> ({{ cm.created_at }}): {{ cm.comment_text }}
+          </div>
+        {% endfor %}
+      {% endif %}
+    </div>
+  </div>
+  <div class="col-lg-6">
+    <div class="fp-card p-4">
+      <h3 class="h6 fw-bold mb-3">Priority Override Audit Trail</h3>
+      {% if overrides %}
+        <ul class="list-group list-group-flush small">
+          {% for o in overrides %}
+            <li class="list-group-item px-0">
+              <strong>{{ o.old_priority }} &rarr; {{ o.new_priority }}</strong> by {{ o.admin_name }} ({{ o.created_at }})
+              <div class="text-muted">Reason: {{ o.reason }}</div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-muted small mb-0">No manual priority overrides recorded for this complaint.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    window.FixPredictCharts.renderRiskGauge("riskGaugeChart", {{ risk_percent }}, {{ (threshold * 100)|round(1) }});
+    const exp = {{ explanation|tojson }};
+    if (exp) {
+      window.FixPredictCharts.renderExplanationChart("explainBarChart", exp.top_positive, exp.top_negative);
+    }
+
+    fetch("/api/forecast/{{ complaint.complaint_id }}")
+      .then((r) => r.json())
+      .then((d) => {
+        window.FixPredictCharts.renderForecastCurve("forecastCurveChart", d);
+        const note = document.getElementById("forecastCrossingNote");
+        if (note) {
+          note.textContent = d.projected_crossing_hour !== null
+            ? `Projected to cross ${(d.threshold * 100).toFixed(1)}% threshold at ~${d.projected_crossing_hour}h pending.`
+            : "Projected to stay below threshold across 0-72h window.";
+        }
+      });
+
+    fetch("/api/complaints/{{ complaint.complaint_id }}/risk_history")
+      .then((r) => r.json())
+      .then((d) => window.FixPredictCharts.renderRiskHistory("adminRiskHistoryChart", d.history));
+
+    // What-If Simulator AJAX call
+    const simSlider = document.getElementById("simPendingHours");
+    const simVal = document.getElementById("simHoursVal");
+    if (simSlider && simVal) {
+      simSlider.addEventListener("input", () => { simVal.textContent = `${simSlider.value}h`; });
+    }
+    const runBtn = document.getElementById("runWhatIfBtn");
+    if (runBtn) {
+      runBtn.addEventListener("click", async function () {
+        const csrfToken = document.querySelector('meta[name="csrf-token"]')?.content || "";
+        const payload = {
+          pending_hours: parseFloat(document.getElementById("simPendingHours").value),
+          maintenance_available: parseInt(document.getElementById("simTechAvail").value, 10),
+          severity: document.getElementById("simSeverity").value,
+        };
+        const out = document.getElementById("whatIfResult");
+        out.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Running real model...';
+        const res = await fetch("/api/what_if/{{ complaint.complaint_id }}", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRFToken": csrfToken },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (res.ok) {
+          out.innerHTML = `
+            <div><strong>Simulated Model Risk:</strong> <span class="fw-bold ${data.predicted_class ? 'text-danger' : 'text-success'}">${data.risk_percent}% (${data.risk_band})</span></div>
+            <div><strong>Class:</strong> ${data.predicted_class === 1 ? '1 (Critical Escalation Risk)' : '0 (Normal)'}</div>
+            <div><strong>Safety Rule:</strong> ${data.safety.safety_label}</div>
+          `;
+        } else {
+          out.textContent = data.error || "Simulation failed.";
+        }
+      });
+    }
+  });
+</script>
+{% endblock %}

@@ -1,0 +1,210 @@
+{% extends "base.html" %}
+{% block title %}Model Performance Monitor{% endblock %}
+{% block page_heading %}ML Model Monitor · LogisticRegression Pipeline{% endblock %}
+{% block content %}
+<div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center gap-2 shadow-sm">
+  <div>
+    <i class="bi bi-exclamation-diamond-fill me-1"></i>
+    <strong>Synthetic Baseline Warning:</strong>
+    Metrics on synthetic data do not establish real-world accuracy. Retrain with real admin-reviewed outcomes once operational reviews accumulate.
+  </div>
+  <form method="post" action="{{ url_for('admin.retrain_model') }}" data-loading-form>
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+    <button type="submit" class="btn btn-sm btn-fp-primary">
+      <i class="bi bi-cpu me-1"></i> Retrain From Reviewed DB Outcomes
+    </button>
+  </form>
+</div>
+
+<!-- Model Metadata & Runtime Threshold Control -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-6">
+    <div class="fp-card p-4 h-100">
+      <h3 class="h6 fw-bold mb-3">Active Model Artifact Metadata</h3>
+      <dl class="row small mb-0">
+        <dt class="col-sm-4 text-muted">Model Version</dt>
+        <dd class="col-sm-8 fw-semibold">{{ model_meta.get('model_version', metrics.get('model_version', 'N/A')) }}</dd>
+        <dt class="col-sm-4 text-muted">Trained At (UTC)</dt>
+        <dd class="col-sm-8">{{ model_meta.get('trained_at', metrics.get('trained_at', 'N/A')) }}</dd>
+        <dt class="col-sm-4 text-muted">Dataset Source</dt>
+        <dd class="col-sm-8">{{ metrics.get('dataset_source', 'N/A') }} ({{ metrics.get('row_count', 0) }} rows)</dd>
+        <dt class="col-sm-4 text-muted">Dataset SHA-256</dt>
+        <dd class="col-sm-8 text-truncate"><code>{{ metrics.get('dataset_hash', 'N/A')[:24] }}...</code></dd>
+        <dt class="col-sm-4 text-muted">Tuned Hyperparams</dt>
+        <dd class="col-sm-8">C={{ metrics.get('best_params', {}).get('C') }}, penalty={{ metrics.get('best_params', {}).get('penalty') }} (CV PR-AUC={{ metrics.get('best_params', {}).get('cv_best_pr_auc') }})</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="col-lg-6">
+    <div class="fp-card p-4 h-100">
+      <h3 class="h6 fw-bold mb-2">Runtime Classification Threshold</h3>
+      <p class="small text-muted mb-3">
+        Recommended threshold for target recall &ge; {{ metrics.get('target_recall', 0.85) }}: <strong>{{ metrics.get('recommended_threshold', threshold) }}</strong>.
+      </p>
+      <form method="post" action="{{ url_for('admin.update_threshold') }}" data-loading-form>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}" />
+        <div class="d-flex justify-content-between small fw-semibold mb-1">
+          <span>Threshold</span>
+          <span id="thresholdDisplay">{{ '%.2f'|format(threshold) }}</span>
+        </div>
+        <input id="thresholdSlider" name="risk_threshold" type="range" class="form-range" min="0.10" max="0.90" step="0.01" value="{{ threshold }}" />
+        <div id="thresholdTradeoffPreview" class="small text-primary mb-3"></div>
+        <button type="submit" class="btn btn-sm btn-fp-cyan">Apply Threshold &amp; Re-score Open Queue</button>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Offline Test Metrics vs Live In-Production Outcome Reviews -->
+{% set tm = metrics.get('stratified_test_metrics', {}) %}
+{% set tsm = metrics.get('time_split_test_metrics') %}
+<div class="row g-4 mb-4">
+  <div class="col-lg-7">
+    <div class="fp-card p-4 h-100">
+      <h3 class="h6 fw-bold mb-3">Held-Out Test Metrics (Stratified vs Time-Based Split)</h3>
+      <div class="table-responsive">
+        <table class="table table-sm fp-table mb-0">
+          <thead>
+            <tr>
+              <th>Metric</th>
+              <th>Stratified Test</th>
+              <th>Time-Split Test</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Accuracy</td><td>{{ tm.get('accuracy', 'N/A') }}</td><td>{{ tsm.get('accuracy', 'N/A') if tsm else 'N/A' }}</td></tr>
+            <tr><td>Precision</td><td>{{ tm.get('precision', 'N/A') }}</td><td>{{ tsm.get('precision', 'N/A') if tsm else 'N/A' }}</td></tr>
+            <tr><td>Recall (Sensitivity)</td><td>{{ tm.get('recall', 'N/A') }}</td><td>{{ tsm.get('recall', 'N/A') if tsm else 'N/A' }}</td></tr>
+            <tr><td>F1 Score</td><td>{{ tm.get('f1', 'N/A') }}</td><td>{{ tsm.get('f1', 'N/A') if tsm else 'N/A' }}</td></tr>
+            <tr><td>F2 Score (Recall-Weighted)</td><td>{{ tm.get('f2', 'N/A') }}</td><td>{{ tsm.get('f2', 'N/A') if tsm else 'N/A' }}</td></tr>
+            <tr><td>ROC-AUC</td><td>{{ tm.get('roc_auc', 'N/A') }}</td><td>{{ tsm.get('roc_auc', 'N/A') if tsm else 'N/A' }}</td></tr>
+            <tr><td>PR-AUC</td><td>{{ tm.get('pr_auc', 'N/A') }}</td><td>{{ tsm.get('pr_auc', 'N/A') if tsm else 'N/A' }}</td></tr>
+            <tr><td>Brier Score (Calibrated)</td><td>{{ tm.get('brier_score', 'N/A') }} (uncal: {{ metrics.get('uncalibrated_brier_score') }})</td><td>{{ tsm.get('brier_score', 'N/A') if tsm else 'N/A' }}</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-5">
+    <div class="fp-card p-4 h-100">
+      <h3 class="h6 fw-bold mb-3">Live In-Production Reviews (Closed DB Outcomes)</h3>
+      <div class="row g-2 mb-3">
+        <div class="col-6">
+          <div class="p-2 rounded border text-center">
+            <div class="small text-muted">Reviewed Cases</div>
+            <div class="fs-5 fw-bold">{{ live_metrics.total_reviewed }}</div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="p-2 rounded border text-center">
+            <div class="small text-muted">Live Accuracy</div>
+            <div class="fs-5 fw-bold">{{ (live_metrics.accuracy * 100)|round(1) ~ '%' if live_metrics.accuracy is not none else 'N/A' }}</div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="p-2 rounded border text-center">
+            <div class="small text-muted">Live Precision</div>
+            <div class="fs-5 fw-bold text-primary">{{ (live_metrics.precision * 100)|round(1) ~ '%' if live_metrics.precision is not none else 'N/A' }}</div>
+          </div>
+        </div>
+        <div class="col-6">
+          <div class="p-2 rounded border text-center">
+            <div class="small text-muted">Live Recall</div>
+            <div class="fs-5 fw-bold text-success">{{ (live_metrics.recall * 100)|round(1) ~ '%' if live_metrics.recall is not none else 'N/A' }}</div>
+          </div>
+        </div>
+      </div>
+
+      {% if tm.get('confusion_matrix') %}
+      <h4 class="small fw-bold text-muted mb-2">Test Confusion Matrix</h4>
+      <div class="cm-grid small">
+        <div class="cm-box bg-success bg-opacity-10"><strong>TN:</strong> {{ tm.confusion_matrix.tn }}</div>
+        <div class="cm-box bg-warning bg-opacity-10"><strong>FP:</strong> {{ tm.confusion_matrix.fp }}</div>
+        <div class="cm-box bg-danger bg-opacity-10"><strong>FN:</strong> {{ tm.confusion_matrix.fn }}</div>
+        <div class="cm-box bg-info bg-opacity-10"><strong>TP:</strong> {{ tm.confusion_matrix.tp }}</div>
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- ROC, PR, and Calibration Curves -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-4">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-2">ROC Curve</h3>
+      <div style="height: 240px;"><canvas id="chartRocCurve"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-2">Precision-Recall Curve</h3>
+      <div style="height: 240px;"><canvas id="chartPrCurve"></canvas></div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="fp-card p-3">
+      <h3 class="h6 fw-bold mb-2">Calibration Curve</h3>
+      <div style="height: 240px;"><canvas id="chartCalibrationCurve"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Global Coefficients Table & Cleaning Log -->
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="fp-card p-4">
+      <h3 class="h6 fw-bold mb-3">Global LogisticRegression Coefficients (Structured Features)</h3>
+      <div class="table-responsive">
+        <table class="table table-sm fp-table mb-0">
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>Coefficient</th>
+              <th>Odds Ratio</th>
+              <th>Effect</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in metrics.get('global_coefficients', {}).get('structured', []) %}
+            <tr>
+              <td>{{ row.feature }}</td>
+              <td class="fw-semibold">{{ row.coefficient }}</td>
+              <td>{{ row.odds_ratio }}x</td>
+              <td>
+                <span class="badge {% if row.coefficient > 0 %}badge-critical{% else %}badge-normal{% endif %}">
+                  {{ row.direction }}
+                </span>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+  <div class="col-lg-4">
+    <div class="fp-card p-4">
+      <h3 class="h6 fw-bold mb-3">Data Cleaning Log</h3>
+      <ul class="small ps-3 mb-0">
+        {% for entry in metrics.get('cleaning_log', []) %}
+          <li class="mb-2">{{ entry }}</li>
+        {% else %}
+          <li class="text-muted">No cleaning fixes needed.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    const metrics = {{ metrics|tojson }};
+    window.FixPredictCharts.initModelMonitorCharts(metrics);
+  });
+</script>
+{% endblock %}

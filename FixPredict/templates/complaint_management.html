@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Complaint Management{% endblock %}
+{% block page_heading %}All Complaints &amp; Queue Filters{% endblock %}
+{% block content %}
+<div class="fp-card p-3 mb-4">
+  <form method="get" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold mb-1">Search</label>
+      <input type="text" name="q" class="form-control form-control-sm" placeholder="Description, resident, flat..." value="{{ filters.q }}" />
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="">All</option>
+        {% for s in statuses %}<option value="{{ s }}" {% if filters.status == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Block</label>
+      <select name="block" class="form-select form-select-sm">
+        <option value="">All</option>
+        {% for b in blocks %}<option value="{{ b }}" {% if filters.block == b %}selected{% endif %}>{{ b }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-2">
+      <label class="form-label small fw-semibold mb-1">Category</label>
+      <select name="category" class="form-select form-select-sm">
+        <option value="">All</option>
+        {% for c in categories %}<option value="{{ c }}" {% if filters.category == c %}selected{% endif %}>{{ c }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-sm btn-fp-primary flex-grow-1">Filter</button>
+      <a href="{{ url_for('admin.complaints') }}" class="btn btn-sm btn-outline-secondary">Reset</a>
+      <a href="{{ url_for('admin.export_csv') }}" class="btn btn-sm btn-outline-success">CSV</a>
+    </div>
+  </form>
+</div>
+
+<div class="fp-card p-3">
+  <div class="d-flex justify-content-between align-items-center mb-3">
+    <h2 class="h6 fw-bold mb-0">Matching Records ({{ complaints|length }})</h2>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-hover fp-table align-middle mb-0" style="font-size: 0.84rem;">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Resident</th>
+          <th>Block / Flat</th>
+          <th>Category</th>
+          <th>Severity</th>
+          <th>Risk %</th>
+          <th>Safety</th>
+          <th>Priority</th>
+          <th>Status</th>
+          <th>Technician</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for c in complaints %}
+        <tr class="{% if c.safety.is_emergency and c.complaint_status not in ('Resolved','Closed') %}table-danger{% endif %}">
+          <td class="fw-bold">#{{ c.complaint_id }}</td>
+          <td>{{ c.resident_name }}</td>
+          <td>{{ c.block }} / {{ c.flat_number }}</td>
+          <td>{{ c.category }}</td>
+          <td>{{ c.effective_severity }}</td>
+          <td>
+            <span class="badge {% if c.predicted_class == 1 %}badge-critical{% else %}badge-normal{% endif %}">{{ c.risk_percent }}%</span>
+          </td>
+          <td>
+            {% if c.safety.is_emergency %}<span class="badge badge-emergency">EMERGENCY</span>{% else %}<span class="small text-muted">Standard</span>{% endif %}
+          </td>
+          <td><span class="badge text-bg-light border">{{ c.priority_level }}</span></td>
+          <td><span class="badge text-bg-secondary">{{ c.complaint_status }}</span></td>
+          <td class="small">{{ c.technician_name or 'Unassigned' }}</td>
+          <td class="text-end">
+            <a href="{{ url_for('admin.complaint_detail', complaint_id=c.complaint_id) }}" class="btn btn-sm btn-outline-primary">Inspect</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

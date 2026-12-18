@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Resident Dashboard{% endblock %}
+{% block page_heading %}Resident Maintenance Portal{% endblock %}
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+  <div>
+    <h2 class="h5 fw-bold mb-0">Welcome, {{ current_user.name }}</h2>
+    <p class="text-muted small mb-0">Track open maintenance requests, estimated escalation risk, and resolution updates.</p>
+  </div>
+  <a href="{{ url_for('resident.submit_complaint') }}" class="btn btn-fp-cyan">
+    <i class="bi bi-plus-lg me-1"></i> Submit New Complaint
+  </a>
+</div>
+
+<!-- KPIs -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="fp-kpi">
+      <div class="fp-kpi-label">Total Submitted</div>
+      <div class="fp-kpi-value">{{ stats.total }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="fp-kpi">
+      <div class="fp-kpi-label">Active Requests</div>
+      <div class="fp-kpi-value text-primary">{{ stats.pending }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="fp-kpi">
+      <div class="fp-kpi-label">Resolved / Closed</div>
+      <div class="fp-kpi-value text-success">{{ stats.resolved }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="fp-kpi">
+      <div class="fp-kpi-label">High / Urgent Active</div>
+      <div class="fp-kpi-value text-danger">{{ stats.urgent }}</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <div class="col-lg-8">
+    <div class="fp-card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3 class="h6 fw-bold mb-0">Active Complaints</h3>
+        <a href="{{ url_for('resident.history') }}" class="small text-decoration-none">View Full History</a>
+      </div>
+      {% if active_complaints %}
+        <div class="table-responsive">
+          <table class="table table-hover fp-table mb-0">
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Category</th>
+                <th>Status</th>
+                <th>Risk Level</th>
+                <th>SLA</th>
+                <th>Technician</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for c in active_complaints %}
+              <tr>
+                <td class="fw-semibold">#{{ c.complaint_id }}</td>
+                <td>
+                  <div>{{ c.category }}</div>
+                  <small class="text-muted">{{ c.block }} / {{ c.flat_number }}</small>
+                </td>
+                <td><span class="badge text-bg-secondary">{{ c.complaint_status }}</span></td>
+                <td>
+                  {% if c.safety.is_emergency %}
+                    <span class="badge badge-emergency d-block mb-1">EMERGENCY</span>
+                  {% endif %}
+                  <span class="badge {% if c.risk_band in ('High', 'Urgent') %}badge-critical{% elif c.risk_band == 'Moderate' %}badge-moderate{% else %}badge-normal{% endif %}">
+                    {{ c.risk_band }} ({{ c.risk_percent }}%)
+                  </span>
+                </td>
+                <td>
+                  {% if c.sla_remaining < 0 %}
+                    <span class="text-danger fw-semibold small">{{ c.sla_remaining|abs }}h overdue</span>
+                  {% else %}
+                    <span class="text-success small">{{ c.sla_remaining }}h left</span>
+                  {% endif %}
+                </td>
+                <td class="small">{{ c.technician_name or 'Pending assignment' }}</td>
+                <td class="text-end">
+                  <a href="{{ url_for('resident.complaint_detail', complaint_id=c.complaint_id) }}" class="btn btn-sm btn-outline-primary">Details</a>
+                </td>
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="text-center py-4 text-muted">
+          <i class="bi bi-check2-circle fs-2 d-block mb-2 text-success"></i>
+          No active maintenance complaints. Submit a request anytime if an issue arises.
+        </div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="fp-card p-3">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h3 class="h6 fw-bold mb-0">Recent Notifications</h3>
+        {% if notifications %}
+          <button id="markNotificationsReadBtn" type="button" class="btn btn-sm btn-link p-0 text-decoration-none">Mark all read</button>
+        {% endif %}
+      </div>
+      {% if notifications %}
+        <ul class="list-group list-group-flush">
+          {% for n in notifications %}
+            <li class="list-group-item px-0 py-2 small">
+              <div class="{% if not n.is_read %}fw-semibold{% endif %}">{{ n.message }}</div>
+              <div class="text-muted" style="font-size: 0.72rem;">{{ n.created_at }}</div>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="text-muted small mb-0">No notifications yet.</p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

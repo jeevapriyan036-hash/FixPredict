@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+{% block title %}My Complaint History{% endblock %}
+{% block page_heading %}My Complaint History{% endblock %}
+{% block content %}
+<div class="fp-card p-4">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+    <h2 class="h6 fw-bold mb-0">All Submitted Complaints ({{ complaints|length }})</h2>
+    <form method="get" class="d-flex gap-2">
+      <select name="status" class="form-select form-select-sm" onchange="this.form.submit()">
+        <option value="">All Statuses</option>
+        {% for s in statuses %}
+          <option value="{{ s }}" {% if selected_status == s %}selected{% endif %}>{{ s }}</option>
+        {% endfor %}
+      </select>
+    </form>
+  </div>
+
+  {% if complaints %}
+    <div class="table-responsive">
+      <table class="table table-hover fp-table mb-0">
+        <thead>
+          <tr>
+            <th>ID</th>
+            <th>Category</th>
+            <th>Reported</th>
+            <th>Severity</th>
+            <th>Risk</th>
+            <th>Safety</th>
+            <th>Status</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in complaints %}
+          <tr>
+            <td class="fw-semibold">#{{ c.complaint_id }}</td>
+            <td>{{ c.category }}<div class="small text-muted">{{ c.block }} / {{ c.flat_number }}</div></td>
+            <td class="small">{{ c.reported_date }}</td>
+            <td class="small">{{ c.verified_severity or c.reported_severity }}</td>
+            <td>
+              <span class="badge {% if c.risk_band in ('High', 'Urgent') %}badge-critical{% elif c.risk_band == 'Moderate' %}badge-moderate{% else %}badge-normal{% endif %}">
+                {{ c.risk_band }} ({{ c.risk_percent }}%)
+              </span>
+            </td>
+            <td>
+              {% if c.safety.is_emergency %}
+                <span class="badge badge-emergency">EMERGENCY</span>
+              {% else %}
+                <span class="small text-muted">Standard</span>
+              {% endif %}
+            </td>
+            <td><span class="badge text-bg-secondary">{{ c.complaint_status }}</span></td>
+            <td class="text-end">
+              <a href="{{ url_for('resident.complaint_detail', complaint_id=c.complaint_id) }}" class="btn btn-sm btn-outline-primary">View</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <div class="text-center py-4 text-muted">No complaints match this filter.</div>
+  {% endif %}
+</div>
+{% endblock %}
